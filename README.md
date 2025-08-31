@@ -24,6 +24,7 @@ A minimalist Markdown editor with user authentication and note management capabi
 - Tag-based note organization
 - Search
 - Import / Export user data to JSON
+- Export notes as organized folder structure (tar.gz archive)
 - Print note as PDF
 
 ## Snapshots
@@ -119,6 +120,27 @@ rm -rf users users.json
 
 **Note**: Keep your backups until you're completely satisfied with the migration.
 
+### Export Notes to Archive
+You can export all notes for a specific user as an organized folder structure:
+
+**Command Line Usage:**
+```bash
+docker exec mark_it php export_to_zip.php <userid>
+```
+
+**Web Browser Usage:**
+Access directly via URL:
+```
+http://localhost:8080/export_to_zip.php?userid=<userid>
+```
+
+This will:
+- Create a folder structure matching your note organization
+- Export each note as a `.md` file with YAML frontmatter containing tags and timestamps
+- Generate a compressed `.tar.gz` archive
+- When run from command line: save the archive in the current directory
+- When accessed via web: trigger a download in the browser
+
 ## Project Structure
 - `auth.php` - Authentication system
 - `db.php` - Database operations and management
@@ -129,6 +151,7 @@ rm -rf users users.json
 - `styles.css` - Application styling
 - `migrate_to_db.php` - Database migration utility
 - `add_user.php` - User management utility
+- `export_to_zip.php` - Export notes to folder structure archive
 - `notes.db` - SQLite database file
 
 ## Database Schema
