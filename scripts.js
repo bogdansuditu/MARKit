@@ -16,6 +16,22 @@ let isEditorScrolling = false;
 let isPreviewScrolling = false;
 let scrollTimeout;
 
+// Mermaid state
+const mermaidCache = new Map();
+let mermaidRenderQueue = [];
+let isMermaidRendering = false;
+
+// Simple hash function for Mermaid blocks
+function hashString(str) {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i);
+    hash = ((hash << 5) - hash) + char;
+    hash = hash & hash;
+  }
+  return 'm' + Math.abs(hash).toString(36);
+}
+
 // Server's time and timezone info
 let SERVER_TIME = new Date();
 let SERVER_TIMEZONE = "UTC"; // Will be updated from server response
@@ -50,6 +66,31 @@ function updatePreview() {
 
   markdownPreview.innerHTML = marked.parse(contentWithoutTags);
 
+  // Handle Mermaid diagrams
+  if (typeof mermaid !== "undefined") {
+    const mermaidBlocks = markdownPreview.querySelectorAll("code.language-mermaid, code.mermaid");
+    mermaidBlocks.forEach((codeBlock, index) => {
+      const pre = codeBlock.parentNode;
+      if (pre && pre.tagName === "PRE") {
+        const text = codeBlock.textContent.trim();
+        if (!text) return;
+        
+        const hash = hashString(text);
+        const id = `mermaid-${hash}-${index}`;
+        
+        if (mermaidCache.has(hash)) {
+          pre.outerHTML = `<div class="mermaid-diagram" onclick="expandMermaidDiagram('${hash}')" title="Click to expand">${mermaidCache.get(hash)}</div>`;
+        } else {
+          pre.outerHTML = `<div class="mermaid-diagram" id="${id}_container" onclick="expandMermaidDiagram('${hash}')" title="Click to expand"><div class="mermaid-placeholder"><i class="fas fa-spinner fa-spin"></i> Rendering diagram...</div></div>`;
+          mermaidRenderQueue.push({ id, text, hash });
+        }
+      }
+    });
+    
+    // Start processing queue if not already
+    processMermaidQueue();
+  }
+
   // Apply Prism.js syntax highlighting to code blocks
   if (typeof Prism !== "undefined") {
     // Add line numbers and toolbar classes to code blocks
@@ -57,6 +98,9 @@ function updatePreview() {
     codeBlocks.forEach((codeBlock) => {
       const pre = codeBlock.parentNode;
       if (pre && pre.tagName === "PRE") {
+        // Skip if mermaid
+        if (codeBlock.classList.contains("language-mermaid") || codeBlock.classList.contains("mermaid")) return;
+
         // Add classes for Prism.js plugins
         // pre.classList.add("line-numbers");
         codeBlock.classList.add("toolbar");
@@ -83,6 +127,54 @@ function updatePreview() {
   if (previewScrollInfo.height > 0) {
     const ratio = previewScrollInfo.top / previewScrollInfo.height;
     markdownPreview.scrollTop = ratio * markdownPreview.scrollHeight;
+  }
+}
+
+async function processMermaidQueue() {
+  if (isMermaidRendering || mermaidRenderQueue.length === 0) return;
+  isMermaidRendering = true;
+  
+  while (mermaidRenderQueue.length > 0) {
+    const item = mermaidRenderQueue.shift();
+    // Re-check if container still exists in DOM (user might have typed again)
+    const container = document.getElementById(`${item.id}_container`);
+    if (!container && !mermaidCache.has(item.hash)) {
+      continue; // DOM element gone and not cached, skip
+    }
+    
+    if (!mermaidCache.has(item.hash)) {
+      try {
+        const { svg } = await mermaid.render(item.id, item.text);
+        
+        // Convert SVG to base64 to use in an <img> tag, enabling right-click "Save Image"
+        const base64Svg = btoa(unescape(encodeURIComponent(svg)));
+        const imgHtml = `<img src="data:image/svg+xml;base64,${base64Svg}" alt="Mermaid Diagram" />`;
+        
+        mermaidCache.set(item.hash, imgHtml);
+      } catch (err) {
+        console.error("Mermaid render error:", err);
+        mermaidCache.set(item.hash, `<div class="mermaid-error" style="color:red; padding: 10px;">Error rendering diagram</div>`);
+      }
+    }
+    
+    // Update container if it's currently in the DOM
+    const currentContainer = document.getElementById(`${item.id}_container`);
+    if (currentContainer) {
+      currentContainer.outerHTML = `<div class="mermaid-diagram" onclick="expandMermaidDiagram('${item.hash}')" title="Click to expand">${mermaidCache.get(item.hash)}</div>`;
+    }
+  }
+  
+  isMermaidRendering = false;
+}
+
+function expandMermaidDiagram(hash) {
+  if (!mermaidCache.has(hash)) return;
+  const svg = mermaidCache.get(hash);
+  const modal = document.getElementById('mermaid-modal');
+  const modalBody = document.getElementById('mermaid-modal-body');
+  if (modal && modalBody) {
+    modalBody.innerHTML = svg;
+    modal.style.display = 'flex';
   }
 }
 
@@ -513,7 +605,30 @@ function performLoadFiles(folderId = null) {
     });
 }
 
-document.addEventListener("DOMContentLoaded", function () {
+  document.addEventListener("DOMContentLoaded", function () {
+  // Initialize Mermaid
+  if (typeof mermaid !== 'undefined') {
+      const initialTheme = localStorage.getItem('theme') || 'light';
+      mermaid.initialize({
+          startOnLoad: false,
+          theme: initialTheme === 'light' ? 'default' : (initialTheme === 'dark' ? 'dark' : 'neutral')
+      });
+  }
+
+  // Close mermaid modal listener
+  const closeMermaidModal = document.getElementById('close-mermaid-modal');
+  const mermaidModal = document.getElementById('mermaid-modal');
+  if (closeMermaidModal && mermaidModal) {
+      closeMermaidModal.addEventListener('click', () => {
+          mermaidModal.style.display = 'none';
+      });
+      mermaidModal.addEventListener('click', (e) => {
+          if (e.target === mermaidModal) {
+              mermaidModal.style.display = 'none';
+          }
+      });
+  }
+
   // Initialize CodeMirror with theme support
   markdownEditor = CodeMirror.fromTextArea(
     document.getElementById("markdown-editor"),
@@ -2019,6 +2134,17 @@ function setTheme(theme) {
   document.body.classList.add(theme);
   localStorage.setItem("theme", theme);
   currentTheme = theme;
+
+  // Update mermaid theme
+  if (typeof mermaid !== "undefined") {
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: theme === 'light' ? 'default' : (theme === 'dark' ? 'dark' : 'neutral')
+    });
+    // Clear cache to force re-render with new theme
+    mermaidCache.clear();
+    updatePreview();
+  }
 
   // Update theme switcher icon to show next theme
   const themeSwitcherIcon = document.querySelector("#theme-switcher i");

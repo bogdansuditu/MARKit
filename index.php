@@ -162,8 +162,17 @@ if (!isLoggedIn()) {
         </div>
     </div>
     
+    <!-- Mermaid Modal -->
+    <div id="mermaid-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <button id="close-mermaid-modal" class="modal-close-btn">&times;</button>
+            <div id="mermaid-modal-body"></div>
+        </div>
+    </div>
+
     <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <script>
         // Initialize marked immediately after loading
