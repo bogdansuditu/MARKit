@@ -10,15 +10,15 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Enable error reporting
-error_reporting(E_ALL);
-ini_set('display_errors', 1);
-ini_set('log_errors', 1);
-
 // Set up debug log path
 $debug_log = __DIR__ . '/debug.log';
 $debug_enabled = filter_var(getenv('DEBUG'), FILTER_VALIDATE_BOOLEAN); // Get debug setting from environment
-ini_set('error_log', $debug_log);
+error_reporting(E_ALL);
+ini_set('display_errors', $debug_enabled ? '1' : '0');
+ini_set('log_errors', '1');
+if ($debug_enabled) {
+    ini_set('error_log', $debug_log);
+}
 
 // Function to log messages with detail
 function logMessage($message) {
@@ -59,6 +59,7 @@ logMessage("Session data: " . json_encode($_SESSION));
 
 include 'db.php';
 include 'auth.php';
+requireSameOrigin();
 
 // Function to clean and truncate text for preview
 function preparePreviewText($text) {
@@ -186,7 +187,7 @@ function sendJsonResponse($data) {
 }
 
 // Function to get note status (path and tags)
-function getNoteStatus($noteid) {
+function getNoteStatus($noteid, $userid) {
     if (!$noteid) {
         return ['error' => 'Invalid note ID'];
     }
@@ -194,8 +195,9 @@ function getNoteStatus($noteid) {
     $db = Database::getInstance();
     
     // Get note details to find the folder
-    $stmt = $db->prepare("SELECT folderid FROM notes WHERE noteid = :noteid");
+    $stmt = $db->prepare("SELECT folderid FROM notes WHERE noteid = :noteid AND userid = :userid");
     $stmt->bindValue(':noteid', $noteid, SQLITE3_INTEGER);
+    $stmt->bindValue(':userid', $userid, SQLITE3_INTEGER);
     $result = $stmt->execute();
     $note = $result->fetchArray(SQLITE3_ASSOC);
     
@@ -289,7 +291,7 @@ try {
         if ($noteid) {
             // Update existing note
             logMessage("Updating existing note");
-            if (!$db->updateNote($noteid, $data['title'], $data['content'])) {
+            if (!$db->updateNote($noteid, $userid, $data['title'], $data['content'])) {
                 throw new Exception('Failed to update note');
             }
         } else {
@@ -685,7 +687,7 @@ try {
     // Handle the getNoteStatus action
     if ($data['action'] === 'getNoteStatus') {
         $noteid = isset($data['noteid']) ? intval($data['noteid']) : null;
-        $result = getNoteStatus($noteid);
+        $result = getNoteStatus($noteid, $userid);
         sendJsonResponse($result);
         logMessage("Get note status for note: " . $noteid);
         logMessage("Get note status result: " . json_encode($result));

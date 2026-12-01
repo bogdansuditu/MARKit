@@ -431,7 +431,7 @@ class Database {
         return false;
     }
 
-    public function updateNote($noteid, $title, $content) {
+    public function updateNote($noteid, $userid, $title, $content) {
         $this->beginTransaction();
         try {
             $stmt = $this->prepare("
@@ -439,15 +439,16 @@ class Database {
                 SET title = :title, 
                     content = :content, 
                     updated_at = datetime('now', '" . $this->timezoneOffset . "')
-                WHERE noteid = :noteid
+                WHERE noteid = :noteid AND userid = :userid
             ");
             $stmt->bindValue(':title', $title, SQLITE3_TEXT);
             $stmt->bindValue(':content', $content, SQLITE3_TEXT);
             $stmt->bindValue(':noteid', $noteid, SQLITE3_INTEGER);
+            $stmt->bindValue(':userid', $userid, SQLITE3_INTEGER);
             
-            if ($stmt->execute()) {
+            if ($stmt->execute() && $this->db->changes() === 1) {
                 $this->updateNoteTags($noteid, $content);
-                $this->updateRecentModification($this->getNoteUserId($noteid), $noteid);
+                $this->updateRecentModification($userid, $noteid);
                 $this->commitTransaction();
                 return true;
             }

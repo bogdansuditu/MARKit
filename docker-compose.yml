@@ -1,16 +1,32 @@
-version: '3.8'
 services:
   web:
     build: .
+    image: markit:php-8.4.27
     ports:
-      - "8080:80"
+      - "${BIND_ADDRESS:-127.0.0.1}:8080:80"
     volumes:
-      - .:/var/www/html
       - sqlite_data:/var/www/sqlite_data
     environment:
       - TZ=${TZ:-UTC}
       - DEBUG=${DEBUG:-false}
     container_name: mark_it
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+      - NET_BIND_SERVICE
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m
+      - /var/run/apache2:rw,nosuid,nodev,size=2m
+      - /var/lock/apache2:rw,nosuid,nodev,size=1m
+    pids_limit: 128
+    mem_limit: 256m
 
 volumes:
   sqlite_data:

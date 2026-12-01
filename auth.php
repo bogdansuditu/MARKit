@@ -1,6 +1,11 @@
 <?php
 require_once 'db.php';
 
+function isHttpsRequest() {
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+}
+
 // Control error reporting based on DEBUG environment variable
 $debug = filter_var(getenv('DEBUG'), FILTER_VALIDATE_BOOLEAN);
 if (!$debug) {
@@ -15,11 +20,12 @@ if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.gc_maxlifetime', 30 * 24 * 60 * 60); // 30 days
 
     // Set session cookie parameters
+    $isHttps = isHttpsRequest();
     session_set_cookie_params([
         'lifetime' => 30 * 24 * 60 * 60, // 30 days
         'path' => '/',
         'domain' => '',    // Current domain
-        'secure' => false, // Set to true if using HTTPS
+        'secure' => $isHttps,
         'httponly' => true,
         'samesite' => 'Lax'
     ]);
@@ -42,6 +48,7 @@ function generateToken() {
 function storeRememberToken($username) {
     $db = Database::getInstance();
     $token = generateToken();
+    $tokenHash = hash('sha256', $token);
     
     // Store token with expiration (30 days)
     $stmt = $db->prepare("
@@ -49,7 +56,7 @@ function storeRememberToken($username) {
         SET remember_token = :token 
         WHERE username = :username
     ");
-    $stmt->bindValue(':token', $token, SQLITE3_TEXT);
+    $stmt->bindValue(':token', $tokenHash, SQLITE3_TEXT);
     $stmt->bindValue(':username', $username, SQLITE3_TEXT);
     $stmt->execute();
     
@@ -58,7 +65,7 @@ function storeRememberToken($username) {
         'expires' => time() + (30 * 24 * 60 * 60),
         'path' => '/',
         'domain' => '',
-        'secure' => false,  // Set to true if using HTTPS
+        'secure' => isHttpsRequest(),
         'httponly' => true,
         'samesite' => 'Lax'
     ]);
@@ -71,7 +78,7 @@ function verifyRememberToken() {
     }
 
     $db = Database::getInstance();
-    $token = $_COOKIE['remember_token'];
+    $token = hash('sha256', $_COOKIE['remember_token']);
     
     // Find user with this remember token
     $stmt = $db->prepare("
@@ -104,6 +111,8 @@ function verifyRememberToken() {
         // Store user data in session
         $_SESSION['userid'] = $user['userid'];
         $_SESSION['username'] = $user['username'];
+        session_regenerate_id(true);
+        storeRememberToken($user['username']);
         return true;
     }
     
@@ -144,6 +153,20 @@ function requireLogin() {
     if (!isLoggedIn()) {
         header('Location: login.php');
         exit();
+    }
+}
+
+function requireSameOrigin() {
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? null;
+    if ($origin === null) {
+        return;
+    }
+
+    $scheme = isHttpsRequest() ? 'https' : 'http';
+    $expected = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? '');
+    if (!hash_equals($expected, rtrim($origin, '/'))) {
+        http_response_code(403);
+        exit('Cross-origin request rejected');
     }
 }
 

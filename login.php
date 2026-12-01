@@ -27,6 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $user = $db->getUserByUsername($username);
     
     if ($user && password_verify($password, $user['password_hash'])) {
+        session_regenerate_id(true);
         // Session is already started in auth.php with proper parameters
         $_SESSION['userid'] = $user['userid'];
         $_SESSION['username'] = $user['username'];

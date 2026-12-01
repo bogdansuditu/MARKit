@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+.idea
+Dockerfile*
+docker-compose*.yml
+README.md
+LICENSE
+debug.log
+*.db
+*.sqlite*
+users/
+users.json*
+package-lock.json

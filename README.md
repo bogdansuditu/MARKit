@@ -70,10 +70,7 @@ The application requires user authentication. To create a new user:
 1. Ensure the Docker container is running
 2. Run the user creation script:
 ```bash
-docker exec -it mark_it /bin/bash
-# inside the container run:
-php add_user.php
-exit
+docker exec -it mark_it php /opt/markit-tools/add_user.php
 ```
 This will prompt you for a username and password, which will be used to create a new user.
 So far this is the only way of adding users.
@@ -95,7 +92,7 @@ docker-compose up --build -d
 
 3. **Run Migration Script**
 ```bash
-docker exec mark_it php migrate_to_db.php
+docker exec mark_it php /opt/markit-tools/migrate_to_db.php
 ```
 The script will:
 - Create the SQLite database
@@ -125,14 +122,12 @@ You can export all notes for a specific user as an organized folder structure:
 
 **Command Line Usage:**
 ```bash
-docker exec mark_it php export_to_zip.php <userid>
+docker exec -w /var/www/sqlite_data mark_it php /opt/markit-tools/export_to_zip.php <userid>
 ```
 
-**Web Browser Usage:**
-Access directly via URL:
-```
-http://localhost:8080/export_to_zip.php?userid=<userid>
-```
+The exporter is intentionally unavailable over HTTP because its old endpoint
+accepted an arbitrary user ID without authentication. Copy the resulting
+archive from the `sqlite_data` volume after running the CLI command.
 
 This will:
 - Create a folder structure matching your note organization
